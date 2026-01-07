@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft AFK Bot</title>
+    <link rel="stylesheet" href="/style.css">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@300;400;600&display=swap"
+        rel="stylesheet">
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1>AFK NET <span class="status-indicator" id="status-indicator"></span></h1>
+            <p class="status-text" id="status-text">Disconnected</p>
+            <p id="session-id-display" style="font-size: 0.8em; color: #666;"></p>
+        </header>
+
+        <!-- Main Grid -->
+        <main class="dashboard-grid">
+            <!-- Configuration Panel -->
+            <section class="panel config-panel">
+                <h2>Configuration</h2>
+                <div class="form-group">
+                    <label for="host">Server IP</label>
+                    <input type="text" id="host" placeholder="play.example.com" value="localhost">
+                </div>
+                <div class="form-group">
+                    <label for="port">Port</label>
+                    <input type="number" id="port" value="25565">
+                </div>
+                <div class="form-group">
+                    <label for="username">Bot Username</label>
+                    <input type="text" id="username" value="AFK_Bot">
+                </div>
+                <div class="form-group">
+                    <label for="version">Version (Optional)</label>
+                    <input type="text" id="version" placeholder="1.20.1">
+                </div>
+
+                <div class="button-group">
+                    <button id="start-btn" class="btn primary-btn">Start Bot</button>
+                    <button id="stop-btn" class="btn danger-btn" disabled>Stop Bot</button>
+                </div>
+            </section>
+
+            <!-- Console/Chat Panel -->
+            <section class="panel console-panel">
+                <h2>Console & Chat</h2>
+                <div class="console-output" id="console-output">
+                    <div class="log-entry system">Welcome to AFK NET Dashboard.</div>
+                    <div class="log-entry system" id="connection-msg">Connecting to server...</div>
+                </div>
+                <div class="chat-input-area">
+                    <input type="text" id="chat-input" placeholder="Type a message..." disabled>
+                    <button id="send-btn" class="btn secondary-btn" disabled>Send</button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const socket = io();
+
+        // Elements
+        const startBtn = document.getElementById('start-btn');
+        const stopBtn = document.getElementById('stop-btn');
+        const sendBtn = document.getElementById('send-btn');
+        const chatInput = document.getElementById('chat-input');
+        const consoleOutput = document.getElementById('console-output');
+        const statusText = document.getElementById('status-text');
+        const statusIndicator = document.getElementById('status-indicator');
+        const sessionIdDisplay = document.getElementById('session-id-display');
+
+        // Inputs
+        const hostInput = document.getElementById('host');
+        const portInput = document.getElementById('port');
+        const usernameInput = document.getElementById('username');
+        const versionInput = document.getElementById('version');
+
+        // Extract session ID
+        let sessionId = window.location.pathname.split('/').pop();
+        if (!window.location.pathname.includes('/a/')) {
+            sessionId = 'default';
+        }
+        sessionIdDisplay.textContent = 'Session ID: ' + sessionId;
+
+        function addLog(message) {
+            const div = document.createElement('div');
+            div.className = 'log-entry';
+            div.textContent = message;
+            consoleOutput.appendChild(div);
+            // Limit log entries
+            if (consoleOutput.children.length > 100) {
+                consoleOutput.removeChild(consoleOutput.firstChild);
+            }
+            consoleOutput.scrollTop = consoleOutput.scrollHeight;
+        }
+
+        function updateStatus(status) {
+            statusText.textContent = status;
+            statusIndicator.className = 'status-indicator ' + status.toLowerCase().replace(/\./g, '');
+
+            if (status === 'Connected') {
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                chatInput.disabled = false;
+                sendBtn.disabled = false;
+            } else if (status === 'Stopped' || status === 'Disconnected') {
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+                chatInput.disabled = true;
+                sendBtn.disabled = true;
+            }
+        }
+
+        // Socket Events
+        socket.on('connect', () => {
+            document.getElementById('connection-msg').textContent = 'Connected to Web Server.';
+            // Join the specific session
+            socket.emit('join', sessionId);
+        });
+
+        socket.on('disconnect', () => {
+            addLog('Disconnected from Web Server.');
+            updateStatus('Disconnected');
+        });
+
+        socket.on('connect_error', (err) => {
+            // addLog('Connection Error: ' + err.message);
+        });
+
+        socket.on('log', (msg) => {
+            addLog(msg);
+        });
+
+        socket.on('status', (status) => {
+            updateStatus(status);
+        });
+
+        socket.on('config', (config) => {
+            if (config) {
+                if (config.host) hostInput.value = config.host;
+                if (config.port) portInput.value = config.port;
+                if (config.username) usernameInput.value = config.username;
+                if (config.version) versionInput.value = config.version;
+            }
+        });
+
+        socket.on('bot_info', (data) => {
+            // Update UI with bot actual name if needed
+        });
+
+        // UI Events
+        startBtn.addEventListener('click', () => {
+            addLog('Start button clicked. Sending request...');
+            const config = {
+                host: hostInput.value,
+                port: portInput.value,
+                username: usernameInput.value,
+                version: versionInput.value || false
+            };
+            socket.emit('start_bot', config);
+        });
+
+        stopBtn.addEventListener('click', () => {
+            socket.emit('stop_bot');
+        });
+
+        sendBtn.addEventListener('click', () => {
+            const msg = chatInput.value;
+            if (msg.trim()) {
+                socket.emit('send_chat', msg);
+                chatInput.value = '';
+            }
+        });
+
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendBtn.click();
+            }
+        });
+    </script>
+</body>
+
+</html>
